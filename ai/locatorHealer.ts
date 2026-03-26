@@ -33,36 +33,56 @@ async function findSimilarElements(
   return page.evaluate(
     ({ selector, ctx }) => {
       const candidates: string[] = [];
-      const tokenMatch = selector.match(/[a-zA-Z0-9_-]+/g) || [];
 
-      // Search by visible text content matching context
-      if (ctx) {
-        document.querySelectorAll('input, button, a, [role]').forEach((el) => {
-          const label = el.getAttribute('aria-label') || el.getAttribute('placeholder') || '';
-          if (label.toLowerCase().includes(ctx.toLowerCase())) {
-            const tag = el.tagName.toLowerCase();
-            const id = el.id ? `#${el.id}` : '';
-            const qa = el.getAttribute('data-qa') ? `[data-qa="${el.getAttribute('data-qa')}"]` : '';
-            if (qa) candidates.push(`${tag}${qa}`);
-            else if (id) candidates.push(`${tag}${id}`);
+      // Strategy A: data-qa fuzzy prefix match
+      const dataQaMatch = selector.match(/data-qa[=*^$|~]*["']([^"']+)["']/);
+      if (dataQaMatch) {
+        const target = dataQaMatch[1];
+        document.querySelectorAll('[data-qa]').forEach((el) => {
+          const qa = el.getAttribute('data-qa') || '';
+          let matchLen = 0;
+          for (let i = 0; i < Math.min(target.length, qa.length); i++) {
+            if (target[i] === qa[i]) matchLen++;
+            else break;
+          }
+          if (matchLen >= 4 && qa !== target) {
+            candidates.push(`${el.tagName.toLowerCase()}[data-qa="${qa}"]`);
           }
         });
       }
 
-      // Search by attribute fragments from the original selector
+      // Strategy B: token search
+      const tokenMatch = selector.match(/[a-zA-Z0-9_-]+/g) || [];
       tokenMatch.forEach((token) => {
-        if (token.length > 3) {
-          document
-            .querySelectorAll(`[id*="${token}"], [data-qa*="${token}"], [name*="${token}"], [class*="${token}"]`)
-            .forEach((el) => {
-              const tag = el.tagName.toLowerCase();
-              const qa = el.getAttribute('data-qa');
-              const id = el.id;
-              if (qa) candidates.push(`${tag}[data-qa="${qa}"]`);
-              else if (id) candidates.push(`${tag}#${id}`);
-            });
-        }
+        if (token.length <= 3 || ['input', 'button', 'form', 'data'].includes(token)) return;
+        document.querySelectorAll(`[data-qa*="${token}"], [id*="${token}"], [name*="${token}"]`)
+          .forEach((el) => {
+            const tag = el.tagName.toLowerCase();
+            const qa = el.getAttribute('data-qa');
+            const id = el.id;
+            if (qa) candidates.push(`${tag}[data-qa="${qa}"]`);
+            else if (id) candidates.push(`${tag}#${id}`);
+          });
       });
+
+      // Strategy C: context label search
+      if (ctx) {
+        document.querySelectorAll('input, button, a, textarea, select').forEach((el) => {
+          const label = [
+            el.getAttribute('aria-label'),
+            el.getAttribute('placeholder'),
+            el.getAttribute('name'),
+            el.getAttribute('data-qa'),
+          ].filter(Boolean).join(' ').toLowerCase();
+          if (label.includes(ctx.toLowerCase())) {
+            const tag = el.tagName.toLowerCase();
+            const qa = el.getAttribute('data-qa');
+            const id = el.id;
+            if (qa) candidates.push(`${tag}[data-qa="${qa}"]`);
+            else if (id) candidates.push(`${tag}#${id}`);
+          }
+        });
+      }
 
       return [...new Set(candidates)].slice(0, 10);
     },
