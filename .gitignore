@@ -1,0 +1,12 @@
+node_modules/
+dist/
+playwright-report/
+test-results/
+allure-results/
+allure-report/
+logs/
+.env.*
+!.env.example
+.ai-cache/
+.mcp/
+*.log

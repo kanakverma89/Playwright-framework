@@ -1,0 +1,46 @@
+version: '3.8'
+
+services:
+  playwright-tests:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: automation-exercise-tests:latest
+    container_name: playwright-runner
+
+    environment:
+      - TEST_ENV=${TEST_ENV:-qa}
+      - BASE_URL=${BASE_URL:-https://automationexercise.com}
+      - API_BASE_URL=${API_BASE_URL:-https://automationexercise.com/api}
+      - TEST_USER_EMAIL=${TEST_USER_EMAIL}
+      - TEST_USER_PASSWORD=${TEST_USER_PASSWORD}
+      - TEST_USER_NAME=${TEST_USER_NAME}
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - AI_ENABLED=${AI_ENABLED:-false}
+      - CI=true
+
+    volumes:
+      # Persist reports to host
+      - ./playwright-report:/app/playwright-report
+      - ./test-results:/app/test-results
+      - ./logs:/app/logs
+      - ./.mcp:/app/.mcp
+      - ./.ai-cache:/app/.ai-cache
+
+    # Override command for specific test runs
+    # e.g.: docker-compose run playwright-tests --project=chromium --grep @smoke
+    command: ["--project=chromium"]
+
+  # Optional: Local Ollama for AI healing without OpenAI
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama-local
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    profiles:
+      - ai-local  # Only start with: docker-compose --profile ai-local up
+
+volumes:
+  ollama_data:
